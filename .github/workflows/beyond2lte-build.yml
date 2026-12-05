@@ -90,9 +90,23 @@ jobs:
             echo "::error::Expected exactly one iPhone17,2 build 23F77 IPSW URL; found ${#IPSW_URLS[@]}."
             exit 1
           fi
-          # Fetch only launchd.plist from the APFS filesystem via authenticated HTTP ranges.
+          # Read only the launchd plist from the APFS filesystem using HTTP ranges.
           ipsw extract --remote --files --ranged --ranged-dmg fs \
-            --pattern '^/System/Library/xpc/launchd.plist        run: |
+            --pattern '^/System/Library/xpc/launchd.plist$' \
+            --output out/ipsw/extracted "${IPSW_URLS[0]}"
+          mapfile -t LAUNCHD_FILES < <(find out/ipsw/extracted -type f -path '*/System/Library/xpc/launchd.plist')
+          if [[ "${#LAUNCHD_FILES[@]}" -ne 1 ]]; then
+            echo "::error::Expected one extracted launchd.plist; found ${#LAUNCHD_FILES[@]}."
+            find out/ipsw/extracted -type f -print
+            exit 1
+          fi
+          plutil -lint "${LAUNCHD_FILES[0]}"
+          echo "B2L_LAUNCHD_PLIST=$GITHUB_WORKSPACE/${LAUNCHD_FILES[0]}" >> "$GITHUB_ENV"
+
+      - name: Fetch and prepare pinned XNU
+        shell: bash
+        run: |
+          set -euo pipefail
           scripts/fetch-xnu.sh
           scripts/prepare-xnu.sh
           : "${KDKROOT:?KDKROOT must be provided by the KDK installation step}"
